@@ -1,6 +1,8 @@
 # Bevy Solari: RCPG V9 Experiment (Radiance Cascades Path Guiding)
 
-*[Leer en español](README.es.md)*
+*[Leer en español](README.es.md)* · **[Full technical write-up on calinrus.com](https://calinrus.com/en/item/bevy-solari-rcpg-v9)** · [Bevy Show and Tell #26878](https://github.com/bevyengine/bevy/discussions/26878)
+
+[![License: MIT OR Apache-2.0](https://img.shields.io/badge/license-MIT%20OR%20Apache--2.0-blue.svg)](LICENSE-MIT) ![Status: Archived experiment](https://img.shields.io/badge/status-archived%20experiment-lightgrey.svg)
 
 > **Status:** Archived experiment. **No PR opened against `bevyengine/bevy`.**
 >

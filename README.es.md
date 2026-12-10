@@ -1,6 +1,8 @@
 # Bevy Solari · Experimento RCPG V9 (Path Guiding con Radiance Cascades)
 
-*[Read in English](README.md)*
+*[Read in English](README.md)* · **[Análisis técnico completo en calinrus.com](https://calinrus.com/es/item/bevy-solari-rcpg-v9)** · [Discusión en Bevy (#26878)](https://github.com/bevyengine/bevy/discussions/26878)
+
+[![Licencia: MIT OR Apache-2.0](https://img.shields.io/badge/license-MIT%20OR%20Apache--2.0-blue.svg)](LICENSE-MIT) ![Estado: Experimento archivado](https://img.shields.io/badge/status-archived%20experiment-lightgrey.svg)
 
 > **Estado:** Experimento cerrado y archivado — **no se abre PR a `bevyengine/bevy`**.  
 > **Conclusión directa:** La implementación es matemáticamente insesgada (`< 0,01 %` en furnace), libre de carreras de datos, segura bajo el límite de `128 MiB` de `wgpu` y **100 % idéntica byte a byte en SPIR-V cuando está desactivada**. Sin embargo, en WGSL `f32` puro sobre Bevy Solari pierde a igual tiempo GPU frente a `control` en interiores generales (*The Modern Living Room*) y resulta redundante/costosa combinada con ReSTIR (`+5,35 ms` en `living-evening` por `-0,18 %` de RMSE). Se publica aquí como experimento documentado con el código, el parche y todos los benchmarks crudos sin filtrar.

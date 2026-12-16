@@ -1,18 +1,26 @@
-# Bevy Solari: RCPG V9 Experiment (Radiance Cascades Path Guiding)
+# Path guiding in Bevy Solari · RCPG V9
 
-*[Leer en español](README.es.md)* · **[Full technical write-up on calinrus.com](https://calinrus.com/en/item/bevy-solari-rcpg-v9)** · [Bevy Show and Tell #26878](https://github.com/bevyengine/bevy/discussions/26878)
+[Español](README.es.md) · [Technical write-up](https://calinrus.com/en/item/bevy-solari-rcpg-v9) · [Bevy discussion](https://github.com/bevyengine/bevy/discussions/26878)
 
-[![License: MIT OR Apache-2.0](https://img.shields.io/badge/license-MIT%20OR%20Apache--2.0-blue.svg)](LICENSE-MIT) ![Status: Archived experiment](https://img.shields.io/badge/status-archived%20experiment-lightgrey.svg)
+I tested Radiance Cascades Path Guiding (RCPG) in Bevy Solari. At the same estimated GPU budget, the stock path tracer produced lower display RMSE in all three views of *The Modern Living Room*. Adding guiding to ReSTIR also cost more than the small reduction in error justified. I ended the experiment without opening a Bevy pull request.
 
-> **Status:** Archived experiment. **No PR opened against `bevyengine/bevy`.**
->
-> **Bottom line:** The implementation is unbiased (`< 0.01%` furnace bias), race-free, within `wgpu`'s `128 MiB` buffer limit, and **byte-for-byte identical in SPIR-V when turned off**. Even so, in pure `f32` WGSL on top of Bevy Solari it loses at equal GPU time against stock `control` on general interiors (*The Modern Living Room*) and adds too much frame cost next to ReSTIR (`+5.35 ms` in `living-evening` for `-0.18%` RMSE). Leaving the code, patch, and all 180 raw Vulkan runs public here so anyone looking at RCPG for Solari has real numbers to start from.
+## ReSTIR in `living-evening`
 
-- **Fork branch:** [`calinrus-dev/bevy@explore/solari-rcpg-v9`](https://github.com/calinrus-dev/bevy/tree/explore/solari-rcpg-v9)
-- **Audited code commit:** [`7fc0f55`](https://github.com/calinrus-dev/bevy/commit/7fc0f55) (based on `bevyengine/bevy` `main` `f346067` + multi-camera pathtracer fix `#26748` `29d7319`).
-- **Reference paper:** *RCPG: Real-Time Product Path Guiding Using Radiance Cascades* (Ikkala, Jääskeläinen & Mäkitalo, *ACM TOG* 2026, `10.1145/3840291`).
-- **Self-contained patch:** [`solari-rcpg-v9.patch`](solari-rcpg-v9.patch) (`git apply solari-rcpg-v9.patch` on Bevy `main` + `#26748`).
-- **Raw GPU benchmark data (180 Vulkan runs, RTX 3070 Ti Laptop GPU, driver `621.40`):** [`benchmarks/metrics.csv`](benchmarks/metrics.csv) · [`benchmarks/summary.json`](benchmarks/summary.json).
+[Results for `living_restir_64`](benchmarks/summary.json#L2713-L2838), averaged over four seeds per variant (0–3), 64 frames each at 768 × 512. The guided variant (g5) uses a 32³ grid.
+
+| Metric | ReSTIR | ReSTIR + g5 | Change |
+| --- | ---: | ---: | ---: |
+| Solari lighting pass | 1.939 ms | 7.291 ms | +5.35 ms |
+| Core3d, steady state | 3.257 ms | 9.031 ms | +5.77 ms |
+| Luminance RMSE | 0.351806 | 0.351176 | −0.18% |
+
+The lighting pass accounts for 5.35 ms of the 5.77 ms increase in Core3d time.
+
+## Code and data
+
+- [Tested revision `7fc0f55`](https://github.com/calinrus-dev/bevy/tree/7fc0f5503a92616cfee3e7958ec5e6507f9c508f) · [Patch](solari-rcpg-v9.patch) against Bevy `f346067` with [#26748](https://github.com/bevyengine/bevy/pull/26748) (`29d7319`).
+- [172 timing and image runs](benchmarks/metrics.csv) · [Aggregates and 8 WDDM memory measurements](benchmarks/summary.json). Vulkan on an RTX 3070 Ti Laptop GPU, driver `621.40`.
+- [RCPG: Real-Time Product Path Guiding Using Radiance Cascades](https://doi.org/10.1145/3840291), Ikkala, Jääskeläinen & Mäkitalo, ACM TOG (2026).
 
 ---
 
@@ -24,11 +32,11 @@
 
 ---
 
-## Independent Blind Audit Verdict (4 Gates)
+## Checks and limitations
 
-An independent audit evaluated commit `7fc0f55`, the SPIR-V output from `wesl 0.6.0` + `naga 30.0.2`, and all 180 Vulkan runs (`172` timed/image runs + `8` WDDM VRAM runs):
+The review covered the results for `7fc0f55` and the SPIR-V generated with `wesl 0.6.0` and `naga 30.0.2`.
 
-| Gate | Verdict | Evidence |
+| Check | Result | Evidence |
 |---|---|---|
 | **1. Math and unbiasedness** | **PASS** | `< 0.01%` relative luminance bias across all 4 furnace scenes (`-0.009%` to `-0.001%`), `< 0.05%` vs `control` on synthetic and *Living Room* Pathtracer scenes, `0` NaN/Inf pixels across 172 runs. |
 | **2. Concurrency, memory, OFF parity** | **PASS** | `180/180` clean exits (`exit=0`), `0` Vulkan errors, `0` panics; `23/23` unit tests and `clippy -D warnings` pass; **7/7 shaders in OFF mode are byte-for-byte identical in SPIR-V** to `29d7319`; max storage buffer `31.0 MiB` (`24.2%` of the `128 MiB` limit). |
@@ -106,7 +114,7 @@ Shared guiding module under `crates/bevy_solari/src/guiding/` wired into both `P
 
 #### Realtime Solari Non-ReSTIR and ReSTIR (`64 frames`, `denoiser=none`)
 
-| Scene | Variant | RMSE Y | MAE Y | p99 \|dY\| | Display RMSE | Steady ms | `lighting` / `wc` ms | Build ms |
+| Scene | Variant | RMSE Y | MAE Y | p99 \|dY\| | Display RMSE | Core3d (steady, ms) | `lighting` / `wc` ms | Build ms |
 |---|---|---:|---:|---:|---:|---:|---:|---:|
 | `living-day` | `realtime` | 2.1209 | 0.4807 | 2.0732 | 0.13292 | 3.205 | `0.869 / 0.218` | - |
 | `living-day` | `realtime-guided-g5` | 2.1295 | 0.4795 | 2.0676 | 0.13330 | 4.143 (`1.29x`) | `1.802 / 0.214` | 0.252 |
@@ -142,5 +150,5 @@ Shared guiding module under `crates/bevy_solari/src/guiding/` wired into both `P
 ## Notes and License
 
 - **Scene credit:** *The Modern Living Room* by Wig42 (Tungsten conversion by Benedikt Bitterli, CC BY 3.0), adapted for Bevy Solari.
-- **License:** Dual MIT / Apache-2.0, matching Bevy.
-- **AI Disclosure:** Used Gemini 4 Neon to assist with shader iteration, benchmark automation, and independent auditing; all numbers come from local Vulkan runs on an RTX 3070 Ti Laptop GPU and the raw files are published unfiltered under [`benchmarks/`](benchmarks/).
+- **License:** [MIT](LICENSE-MIT) / [Apache-2.0](LICENSE-APACHE), matching Bevy.
+- **AI Disclosure:** Used Gemini 4 Neon to assist with shader iteration, benchmark automation, and review. All numbers come from local Vulkan runs on an RTX 3070 Ti Laptop GPU and the raw files are published unfiltered under [`benchmarks/`](benchmarks/).

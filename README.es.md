@@ -1,17 +1,26 @@
-# Bevy Solari · Experimento RCPG V9 (Path Guiding con Radiance Cascades)
+# Guiado de trayectorias en Bevy Solari · RCPG V9
 
-*[Read in English](README.md)* · **[Análisis técnico completo en calinrus.com](https://calinrus.com/es/item/bevy-solari-rcpg-v9)** · [Discusión en Bevy (#26878)](https://github.com/bevyengine/bevy/discussions/26878)
+[English](README.md) · [Análisis técnico](https://calinrus.com/es/item/bevy-solari-rcpg-v9) · [Debate en Bevy](https://github.com/bevyengine/bevy/discussions/26878)
 
-[![Licencia: MIT OR Apache-2.0](https://img.shields.io/badge/license-MIT%20OR%20Apache--2.0-blue.svg)](LICENSE-MIT) ![Estado: Experimento archivado](https://img.shields.io/badge/status-archived%20experiment-lightgrey.svg)
+Probé Radiance Cascades Path Guiding (RCPG) en Bevy Solari. Con el mismo presupuesto estimado de tiempo de GPU, el trazador original obtuvo un error menor en la imagen final en las tres vistas de *The Modern Living Room*. Al añadir el guiado a ReSTIR, el error apenas bajó y el coste por fotograma subió. Por eso cerré el experimento sin abrir una PR en Bevy.
 
-> **Estado:** Experimento cerrado y archivado — **no se abre PR a `bevyengine/bevy`**.  
-> **Conclusión directa:** La implementación es matemáticamente insesgada (`< 0,01 %` en furnace), libre de carreras de datos, segura bajo el límite de `128 MiB` de `wgpu` y **100 % idéntica byte a byte en SPIR-V cuando está desactivada**. Sin embargo, en WGSL `f32` puro sobre Bevy Solari pierde a igual tiempo GPU frente a `control` en interiores generales (*The Modern Living Room*) y resulta redundante/costosa combinada con ReSTIR (`+5,35 ms` en `living-evening` por `-0,18 %` de RMSE). Se publica aquí como experimento documentado con el código, el parche y todos los benchmarks crudos sin filtrar.
+## ReSTIR en `living-evening`
 
-- **Rama experimental en el fork de Bevy:** [`calinrus-dev/bevy@explore/solari-rcpg-v9`](https://github.com/calinrus-dev/bevy/tree/explore/solari-rcpg-v9)
-- **Commit auditado:** [`7fc0f55`](https://github.com/calinrus-dev/bevy/commit/7fc0f55) (sobre `bevyengine/bevy` `main` `f346067` + PR multicámara `#26748` `29d7319`).
-- **Paper de referencia:** *RCPG: Real-Time Product Path Guiding Using Radiance Cascades* (Ikkala, Jääskeläinen & Mäkitalo, *ACM TOG* 2026, `10.1145/3840291`).
-- **Parche completo:** [`solari-rcpg-v9.patch`](solari-rcpg-v9.patch) (`git apply solari-rcpg-v9.patch` sobre Bevy `main` + `#26748`).
-- **Datos crudos de las 180 ejecuciones GPU (RTX 3070 Ti Laptop, Vulkan, driver `621.40`):** [`benchmarks/metrics.csv`](benchmarks/metrics.csv) · [`benchmarks/summary.json`](benchmarks/summary.json).
+[Resultados de `living_restir_64`](benchmarks/summary.json#L2713-L2838). Cada cifra es la media de cuatro semillas por variante (0–3), con 64 fotogramas por semilla a 768 × 512. La variante con guiado (g5) usa una rejilla de 32³.
+
+| Métrica | ReSTIR | ReSTIR + g5 | Cambio |
+| --- | ---: | ---: | ---: |
+| Pase de iluminación de Solari | 1,939 ms | 7,291 ms | +5,35 ms |
+| Core3d en régimen estable | 3,257 ms | 9,031 ms | +5,77 ms |
+| RMSE de luminancia | 0,351806 | 0,351176 | −0,18 % |
+
+De los 5,77 ms adicionales de Core3d, 5,35 ms corresponden al pase de iluminación.
+
+## Código y datos
+
+- [Revisión medida `7fc0f55`](https://github.com/calinrus-dev/bevy/tree/7fc0f5503a92616cfee3e7958ec5e6507f9c508f) · [Parche](solari-rcpg-v9.patch) sobre Bevy `f346067` con [#26748](https://github.com/bevyengine/bevy/pull/26748) (`29d7319`).
+- [172 ejecuciones de tiempo e imagen](benchmarks/metrics.csv) · [Resultados agregados y 8 mediciones de memoria WDDM](benchmarks/summary.json). Vulkan en una RTX 3070 Ti Laptop con el controlador `621.40`.
+- [RCPG: Real-Time Product Path Guiding Using Radiance Cascades](https://doi.org/10.1145/3840291), Ikkala, Jääskeläinen y Mäkitalo, ACM TOG (2026).
 
 ---
 
@@ -23,11 +32,11 @@
 
 ---
 
-## Veredicto de auditoría ciega independiente (4 Puertas)
+## Comprobaciones y límites
 
-Una auditoría adversarial independiente evaluó el commit `7fc0f55`, el SPIR-V generado por `wesl 0.6.0` + `naga 30.0.2` y las 180 corridas Vulkan (`172` medidas + `8` de VRAM WDDM):
+La revisión incluyó los resultados de `7fc0f55` y el SPIR-V generado con `wesl 0.6.0` y `naga 30.0.2`.
 
-| Puerta | Resultado | Evidencia |
+| Prueba | Resultado | Evidencia |
 |---|---|---|
 | **1 · Matemáticas e insesgamiento** | **PASS** | Sesgo `< 0,01 %` en las 4 escenas furnace (`-0,009 %` a `-0,001 %`), `< 0,05 %` frente a `control` en Pathtracer sintético y *Living Room*, `0` píxeles/canales NaN o Inf en 172 corridas. |
 | **2 · Concurrencia, memoria y paridad OFF** | **PASS** | `180/180` salidas con `exit=0`, `0` errores Vulkan, `0` panics; `23/23` tests unitarios y `clippy -D warnings` limpios; **7/7 shaders en modo OFF idénticos byte a byte en SPIR-V** a `29d7319`; buffers `<= 31,0 MiB` (`24,2 %` del límite de `128 MiB`). |
@@ -105,7 +114,7 @@ Módulo compartido en `crates/bevy_solari/src/guiding/` integrado tanto en `Path
 
 #### Realtime Solari No-ReSTIR y ReSTIR (`64 frames`, `denoiser=none`)
 
-| Escena | Variante | RMSE Y | MAE Y | p99 \|dY\| | Display RMSE | Steady ms | `lighting` / `wc` ms | Build ms |
+| Escena | Variante | RMSE Y | MAE Y | p99 \|dY\| | Display RMSE | Core3d (estable, ms) | `lighting` / `wc` ms | Build ms |
 |---|---|---:|---:|---:|---:|---:|---:|---:|
 | `living-day` | `realtime` | 2.1209 | 0.4807 | 2.0732 | 0.13292 | 3.205 | `0.869 / 0.218` | — |
 | `living-day` | `realtime-guided-g5` | 2.1295 | 0.4795 | 2.0676 | 0.13330 | 4.143 (`1,29×`) | `1.802 / 0.214` | 0.252 |
@@ -140,6 +149,6 @@ Módulo compartido en `crates/bevy_solari/src/guiding/` integrado tanto en `Path
 
 ## Notas de transparencia y licencia
 
-- **Asistencia con IA:** El desarrollo iterativo de los shaders, la automatización de benchmarks y la auditoría adversarial ciega se realizaron con asistencia de agentes de IA; todas las mediciones proceden de ejecuciones reales locales en Vulkan sobre RTX 3070 Ti y los archivos crudos se incluyen sin filtrar en [`benchmarks/`](benchmarks/).
+- **Asistencia con IA:** El desarrollo iterativo de los shaders, la automatización de benchmarks y la revisión se realizaron con asistencia de agentes de IA. Todas las mediciones proceden de ejecuciones reales locales en Vulkan sobre RTX 3070 Ti y los archivos crudos se incluyen sin filtrar en [`benchmarks/`](benchmarks/).
 - **Créditos de escena:** *The Modern Living Room* de Wig42 (conversión Tungsten de Benedikt Bitterli, licencia CC BY 3.0) adaptada para Bevy Solari.
-- **Licencia del parche:** Dual MIT / Apache-2.0, coherente con Bevy.
+- **Licencia del parche:** [MIT](LICENSE-MIT) / [Apache-2.0](LICENSE-APACHE), coherente con Bevy.
